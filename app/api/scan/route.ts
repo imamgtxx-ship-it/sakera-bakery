@@ -50,6 +50,19 @@ Aturan:
 
     return NextResponse.json({ success: true, data });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal scan" }, { status: 500 });
+    const msg = (err.message || "").toLowerCase();
+    let friendly = "Gagal scan struk.";
+
+    if (msg.includes("503") || msg.includes("high demand") || msg.includes("overloaded")) {
+      friendly = "Server Gemini sedang ramai. Coba lagi 1-2 menit.";
+    } else if (msg.includes("429") || msg.includes("rate limit")) {
+      friendly = "Kuota scan harian habis. Pakai Input Manual atau coba besok.";
+    } else if (msg.includes("api key") || msg.includes("api_key") || msg.includes("401")) {
+      friendly = "API key bermasalah. Hubungi admin.";
+    } else if (msg.includes("json")) {
+      friendly = "Struk tidak terbaca. Coba foto lebih jelas atau Input Manual.";
+    }
+
+    return NextResponse.json({ error: friendly }, { status: 500 });
   }
 }
