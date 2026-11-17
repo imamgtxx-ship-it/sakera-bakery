@@ -1,5 +1,5 @@
 ﻿"use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { db, Penjualan, Belanja, Stok, Produksi, MASTER_STOK } from "@/lib/storage";
 import ExportImport from "@/components/database/ExportImport";
 import TabPenjualan from "@/components/database/TabPenjualan";
@@ -7,7 +7,7 @@ import TabProduksi from "@/components/database/TabProduksi";
 import TabStok from "@/components/database/TabStok";
 import TabBelanja from "@/components/database/TabBelanja";
 
-type Tab = "penjualan" | "produksi" | "stok" | "belanja";
+type Tab = "penjualan" | "produksi" | "belanja" | "stok";
 
 function normalisasiNama(item: string, brand: string): string {
   const lower = item.toLowerCase();
@@ -17,9 +17,20 @@ function normalisasiNama(item: string, brand: string): string {
   return item;
 }
 
+function formatBulan(ym: string): string {
+  const [y, m] = ym.split("-");
+  const namaBulan = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+  ];
+  const idx = Number(m) - 1;
+  return `${namaBulan[idx] || m} ${y}`;
+}
+
 export default function DatabasePage() {
   const [tab, setTab] = useState<Tab>("penjualan");
   const [modeEdit, setModeEdit] = useState(false);
+  const [filterBulan, setFilterBulan] = useState("");
   const [penjualan, setPenjualan] = useState<Penjualan[]>([]);
   const [belanja, setBelanja] = useState<Belanja[]>([]);
   const [stok, setStok] = useState<Stok[]>([]);
@@ -91,7 +102,6 @@ export default function DatabasePage() {
 
     const namaMaster = normalisasiNama(b.item, b.brand);
 
-    // Update stok: kalau sudah ada tinggal tambah qty, kalau belum bikin baru
     const stokCopy = [...stok];
     const idx = stokCopy.findIndex(
       (s) => s.nama.toLowerCase() === namaMaster.toLowerCase() && s.satuan === b.satuan
@@ -112,7 +122,6 @@ export default function DatabasePage() {
     setStok(stokCopy);
     db.stok.save(stokCopy);
 
-    // Tandai belanja ini sudah masuk stok
     const nextB = belanja.map((d) =>
       d.id === b.id ? { ...d, sudahMasukStok: true } : d
     );
@@ -159,12 +168,23 @@ export default function DatabasePage() {
     }
   }
 
+  // ===== DAFTAR BULAN (dari data yang ada) =====
+  const daftarBulan = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of penjualan) if (p.tanggal) set.add(p.tanggal.slice(0, 7));
+    for (const b of belanja) if (b.tanggal) set.add(b.tanggal.slice(0, 7));
+    for (const p of produksi) if (p.tanggal) set.add(p.tanggal.slice(0, 7));
+    return Array.from(set).sort().reverse();
+  }, [penjualan, belanja, produksi]);
+
   const tabs: { key: Tab; label: string; icon: string; count: number }[] = [
     { key: "penjualan", label: "Penjualan", icon: "🛒", count: penjualan.length },
     { key: "produksi", label: "Produksi", icon: "🥣", count: produksi.length },
-    { key: "stok", label: "Stok", icon: "📦", count: stok.length },
     { key: "belanja", label: "Belanja", icon: "🧾", count: belanja.length },
+    { key: "stok", label: "Stok", icon: "📦", count: stok.length },
   ];
+
+  const tabPunyaTanggal = tab === "penjualan" || tab === "produksi" || tab === "belanja";
 
   return (
     <div className="p-8">
@@ -195,7 +215,7 @@ export default function DatabasePage() {
         </div>
       )}
 
-      <div className="flex gap-2 mb-6 border-b border-slate-200">
+      <div className="flex flex-wrap items-center gap-2 mb-6 border-b border-slate-200">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -212,17 +232,42 @@ export default function DatabasePage() {
             <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{t.count}</span>
           </button>
         ))}
+
+        {tabPunyaTanggal && (
+          <div className="ml-auto flex items-center gap-2 pb-2">
+            <label className="text-xs text-slate-500">Filter bulan:</label>
+            <select
+              value={filterBulan}
+              onChange={(e) => setFilterBulan(e.target.value)}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="">Semua Bulan</option>
+              {daftarBulan.map((ym) => (
+                <option key={ym} value={ym}>{formatBulan(ym)}</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {tab === "penjualan" && (
-          <TabPenjualan data={penjualan} onHapus={hapusPenjualan} modeEdit={modeEdit} />
+          <TabPenjualan
+            data={penjualan}
+            onHapus={hapusPenjualan}
+            modeEdit={modeEdit}
+            filterBulan={filterBulan}
+          />
         )}
         {tab === "produksi" && (
-          <TabProduksi stok={stok} produksi={produksi} onPakai={pakaiBahan} onHapus={hapusProduksi} modeEdit={modeEdit} />
-        )}
-        {tab === "stok" && (
-          <TabStok data={stok} onTambah={tambahStok} onEdit={editStok} onHapus={hapusStok} modeEdit={modeEdit} />
+          <TabProduksi
+            stok={stok}
+            produksi={produksi}
+            onPakai={pakaiBahan}
+            onHapus={hapusProduksi}
+            modeEdit={modeEdit}
+            filterBulan={filterBulan}
+          />
         )}
         {tab === "belanja" && (
           <TabBelanja
@@ -232,6 +277,16 @@ export default function DatabasePage() {
             onEdit={editBelanja}
             onHapusStruk={hapusBelanjaStruk}
             onMasukStok={masukStok}
+            modeEdit={modeEdit}
+            filterBulan={filterBulan}
+          />
+        )}
+        {tab === "stok" && (
+          <TabStok
+            data={stok}
+            onTambah={tambahStok}
+            onEdit={editStok}
+            onHapus={hapusStok}
             modeEdit={modeEdit}
           />
         )}

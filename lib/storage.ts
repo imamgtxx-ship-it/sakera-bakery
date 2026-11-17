@@ -8,6 +8,7 @@ export type Belanja = {
   qty: number;
   satuan: string;
   total: number;
+  harga: number;
   sudahMasukStok: boolean;
 };
 export type Stok = { id: number; nama: string; qty: number; satuan: string; min: number; status: string };
@@ -138,4 +139,7 @@ export const db = {
     },
   },
 };
+
+
+
 

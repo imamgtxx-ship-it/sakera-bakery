@@ -8,12 +8,14 @@ export default function TabProduksi({
   onPakai,
   onHapus,
   modeEdit,
+  filterBulan,
 }: {
   stok: Stok[];
   produksi: Produksi[];
   onPakai: (bahan: string, qty: number, satuan: string) => void;
   onHapus: (id: number) => void;
   modeEdit: boolean;
+  filterBulan: string;
 }) {
   const [bahan, setBahan] = useState("");
   const [qty, setQty] = useState("");
@@ -28,6 +30,12 @@ export default function TabProduksi({
     setBahan("");
     setQty("");
   }
+
+  const filtered = filterBulan
+    ? produksi.filter((p) => p.tanggal.startsWith(filterBulan))
+    : produksi;
+
+  const totalEntri = filtered.length;
 
   return (
     <div>
@@ -69,38 +77,51 @@ export default function TabProduksi({
             <div className="text-5xl mb-3">🥣</div>
             <div className="text-sm">Belum ada riwayat produksi</div>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="p-12 text-center text-slate-400">
+            <div className="text-5xl mb-3">🔍</div>
+            <div className="text-sm">Tidak ada riwayat produksi di bulan {filterBulan}</div>
+          </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Tanggal</th>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Bahan</th>
-                <th className="text-right px-6 py-3 font-semibold text-slate-600">Qty</th>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Satuan</th>
-                {modeEdit && <th className="text-center px-6 py-3 font-semibold text-slate-600">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {[...produksi].reverse().map((p) => (
-                <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
-                  <td className="px-6 py-3 text-slate-600">{p.tanggal}</td>
-                  <td className="px-6 py-3 text-slate-800 font-medium">{p.bahan}</td>
-                  <td className="px-6 py-3 text-right text-slate-600">{p.qty}</td>
-                  <td className="px-6 py-3 text-slate-600">{p.satuan}</td>
-                  {modeEdit && (
-                    <td className="px-6 py-3 text-center">
-                      <button
-                        onClick={() => onHapus(p.id)}
-                        className="text-xs px-3 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200"
-                      >
-                        Batalkan
-                      </button>
-                    </td>
-                  )}
+          <>
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Tanggal</th>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Bahan</th>
+                  <th className="text-right px-6 py-3 font-semibold text-slate-600">Qty</th>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Satuan</th>
+                  {modeEdit && <th className="text-center px-6 py-3 font-semibold text-slate-600">Aksi</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {[...filtered].reverse().map((p) => (
+                  <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
+                    <td className="px-6 py-3 text-slate-600">{p.tanggal}</td>
+                    <td className="px-6 py-3 text-slate-800 font-medium">{p.bahan}</td>
+                    <td className="px-6 py-3 text-right text-slate-600">{p.qty}</td>
+                    <td className="px-6 py-3 text-slate-600">{p.satuan}</td>
+                    {modeEdit && (
+                      <td className="px-6 py-3 text-center">
+                        <button
+                          onClick={() => onHapus(p.id)}
+                          className="text-xs px-3 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200"
+                        >
+                          Batalkan
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-between text-sm">
+              <span className="text-slate-600">
+                {filterBulan ? `Total bulan ${filterBulan}` : "Total semua data"}
+              </span>
+              <span className="font-bold text-slate-800">{totalEntri} entri produksi</span>
+            </div>
+          </>
         )}
       </div>
     </div>

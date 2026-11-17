@@ -1,6 +1,6 @@
 ﻿"use client";
 import { useState, useRef, useMemo } from "react";
-import { Belanja, Stok, MASTER_STOK, ScanItem } from "@/lib/storage";
+import { Belanja, Stok, ScanItem } from "@/lib/storage";
 
 type ScanResult = { toko: string; tanggal: string; items: ScanItem[]; total: number };
 
@@ -12,6 +12,7 @@ export default function TabBelanja({
   onHapusStruk,
   onMasukStok,
   modeEdit,
+  filterBulan,
 }: {
   data: Belanja[];
   stok: Stok[];
@@ -20,6 +21,7 @@ export default function TabBelanja({
   onHapusStruk: (toko: string, tanggal: string) => void;
   onMasukStok: (belanja: Belanja) => void;
   modeEdit: boolean;
+  filterBulan: string;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -27,7 +29,7 @@ export default function TabBelanja({
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [editId, setEditId] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState({ item: "", brand: "", qty: "", satuan: "" });
+  const [editForm, setEditForm] = useState({ item: "", brand: "", qty: "", satuan: "", harga: "" });
   const [filterToko, setFilterToko] = useState("");
   const [search, setSearch] = useState("");
   const [showManual, setShowManual] = useState(false);
@@ -38,6 +40,7 @@ export default function TabBelanja({
     brand: "",
     qty: "",
     satuan: "kg",
+    harga: "",
   });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -71,7 +74,8 @@ export default function TabBelanja({
         brand: it.brand || "",
         qty: it.qty,
         satuan: it.satuan,
-        total: it.harga,
+        harga: it.harga,
+        total: it.harga * it.qty,
         sudahMasukStok: false,
       }));
 
@@ -92,15 +96,18 @@ export default function TabBelanja({
   function submitManual() {
     if (!manualForm.toko || !manualForm.item || !manualForm.qty) return;
     const baseId = data.length > 0 ? Math.max(...data.map((d) => d.id)) + 1 : 1;
+    const qty = Number(manualForm.qty);
+    const harga = Number(manualForm.harga) || 0;
     const item: Belanja = {
       id: baseId,
       tanggal: manualForm.tanggal,
       toko: manualForm.toko,
       item: manualForm.item,
       brand: manualForm.brand,
-      qty: Number(manualForm.qty),
+      qty,
       satuan: manualForm.satuan,
-      total: 0,
+      harga,
+      total: harga * qty,
       sudahMasukStok: false,
     };
     onTambah([item]);
@@ -111,6 +118,7 @@ export default function TabBelanja({
       brand: "",
       qty: "",
       satuan: "kg",
+      harga: "",
     });
     setShowManual(false);
     setToast("Item manual berhasil ditambahkan.");
@@ -119,16 +127,26 @@ export default function TabBelanja({
 
   function mulaiEdit(b: Belanja) {
     setEditId(b.id);
-    setEditForm({ item: b.item, brand: b.brand, qty: String(b.qty), satuan: b.satuan });
+    setEditForm({
+      item: b.item,
+      brand: b.brand,
+      qty: String(b.qty),
+      satuan: b.satuan,
+      harga: typeof b.harga === "number" ? String(b.harga) : "",
+    });
   }
 
   function simpanEdit(id: number) {
     if (!editForm.item || !editForm.qty) return;
+    const qty = Number(editForm.qty);
+    const harga = Number(editForm.harga) || 0;
     onEdit(id, {
       item: editForm.item,
       brand: editForm.brand,
-      qty: Number(editForm.qty),
+      qty,
       satuan: editForm.satuan,
+      harga,
+      total: harga * qty,
     });
     setEditId(null);
   }
@@ -140,6 +158,7 @@ export default function TabBelanja({
 
   const filtered = useMemo(() => {
     return data.filter((b) => {
+      if (filterBulan && !b.tanggal.startsWith(filterBulan)) return false;
       if (filterToko && b.toko !== filterToko) return false;
       if (search) {
         const q = search.toLowerCase();
@@ -147,7 +166,7 @@ export default function TabBelanja({
       }
       return true;
     });
-  }, [data, filterToko, search]);
+  }, [data, filterBulan, filterToko, search]);
 
   const strukMap = new Map<string, Belanja[]>();
   for (const b of filtered) {
@@ -155,6 +174,12 @@ export default function TabBelanja({
     if (!strukMap.has(key)) strukMap.set(key, []);
     strukMap.get(key)!.push(b);
   }
+
+  const grandTotal = filtered.reduce((s, b) => {
+    const harga = typeof b.harga === "number" ? b.harga : 0;
+    if (typeof b.harga === "number") return s + harga * b.qty;
+    return s + b.total;
+  }, 0);
 
   return (
     <div>
@@ -212,7 +237,7 @@ export default function TabBelanja({
         {showManual && (
           <div className="mt-3 p-4 rounded-lg border border-slate-300 bg-white">
             <h4 className="font-semibold text-slate-700 mb-3 text-sm">Input Manual</h4>
-            <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 md:grid-cols-7 gap-2">
               <input
                 type="date"
                 value={manualForm.tanggal}
@@ -258,7 +283,19 @@ export default function TabBelanja({
                 <option value="ml">ml</option>
                 <option value="pcs">pcs</option>
               </select>
+              <input
+                type="number"
+                placeholder="Harga satuan"
+                value={manualForm.harga}
+                onChange={(e) => setManualForm({ ...manualForm, harga: e.target.value })}
+                className="px-3 py-2 rounded border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
             </div>
+            {manualForm.qty && manualForm.harga && (
+              <div className="mt-2 text-sm text-slate-600">
+                Total: <b>Rp {(Number(manualForm.qty) * Number(manualForm.harga)).toLocaleString("id-ID")}</b>
+              </div>
+            )}
             <div className="mt-3 flex justify-end gap-2">
               <button
                 onClick={() => setShowManual(false)}
@@ -320,112 +357,144 @@ export default function TabBelanja({
             <div className="text-sm">Tidak ada hasil yang cocok</div>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Tanggal</th>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Toko</th>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Item</th>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Brand</th>
-                <th className="text-right px-6 py-3 font-semibold text-slate-600">Qty</th>
-                <th className="text-left px-6 py-3 font-semibold text-slate-600">Satuan</th>
-                <th className="text-center px-6 py-3 font-semibold text-slate-600">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from(strukMap.entries()).map(([key, items]) => {
-                const [toko, tanggal] = key.split("||");
-                return items.map((b, idx) => (
-                  <tr key={b.id} className="border-b border-slate-100 hover:bg-slate-50">
-                    {idx === 0 && (
-                      <>
-                        <td rowSpan={items.length} className="px-6 py-3 text-slate-600 align-top">{tanggal}</td>
-                        <td rowSpan={items.length} className="px-6 py-3 text-slate-800 font-medium align-top">{toko}</td>
-                      </>
-                    )}
-                    {editId === b.id ? (
-                      <>
-                        <td className="px-6 py-2">
-                          <input
-                            value={editForm.item}
-                            onChange={(e) => setEditForm({ ...editForm, item: e.target.value })}
-                            className="w-full px-3 py-1.5 rounded border border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                          />
-                        </td>
-                        <td className="px-6 py-2">
-                          <input
-                            value={editForm.brand}
-                            onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })}
-                            placeholder="—"
-                            className="w-full px-3 py-1.5 rounded border border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                          />
-                        </td>
-                        <td className="px-6 py-2 text-right">
-                          <input
-                            type="number"
-                            value={editForm.qty}
-                            onChange={(e) => setEditForm({ ...editForm, qty: e.target.value })}
-                            className="w-20 px-3 py-1.5 rounded border border-amber-400 text-right focus:outline-none focus:ring-2 focus:ring-amber-500"
-                          />
-                        </td>
-                        <td className="px-6 py-2">
-                          <select
-                            value={editForm.satuan}
-                            onChange={(e) => setEditForm({ ...editForm, satuan: e.target.value })}
-                            className="px-3 py-1.5 rounded border border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                          >
-                            <option value="kg">kg</option>
-                            <option value="g">g</option>
-                            <option value="liter">liter</option>
-                            <option value="ml">ml</option>
-                            <option value="pcs">pcs</option>
-                          </select>
-                        </td>
-                        <td className="px-6 py-2 text-center">
-                          <button onClick={() => simpanEdit(b.id)} className="text-xs px-3 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 mr-1">Simpan</button>
-                          <button onClick={() => setEditId(null)} className="text-xs px-3 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">Batal</button>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="px-6 py-3 text-slate-600">{b.item}</td>
-                        <td className="px-6 py-3 text-slate-500">{b.brand || "—"}</td>
-                        <td className="px-6 py-3 text-right text-slate-600">{b.qty}</td>
-                        <td className="px-6 py-3 text-slate-600">{b.satuan}</td>
-                        <td className="px-6 py-3 text-center">
-                          <div className="flex items-center justify-center gap-1 flex-wrap">
-                            {b.sudahMasukStok ? (
-                              <span className="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-medium">✓ Sudah di Stok</span>
-                            ) : (
-                              <button
-                                onClick={() => onMasukStok(b)}
-                                className="text-xs px-3 py-1 rounded bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
-                              >
-                                Masukin ke Stok
-                              </button>
-                            )}
-                            {modeEdit && (
-                              <>
-                                <button onClick={() => mulaiEdit(b)} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200">Edit</button>
-                                {idx === 0 && (
-                                  <button
-                                    onClick={() => onHapusStruk(toko, tanggal)}
-                                    className="text-xs px-2 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200"
-                                  >
-                                    Hapus Struk
-                                  </button>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ));
-              })}
-            </tbody>
-          </table>
+          <>
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200">
+                <tr>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Tanggal</th>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Toko</th>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Item</th>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Brand</th>
+                  <th className="text-right px-6 py-3 font-semibold text-slate-600">Qty</th>
+                  <th className="text-left px-6 py-3 font-semibold text-slate-600">Satuan</th>
+                  <th className="text-right px-6 py-3 font-semibold text-slate-600">Harga Satuan</th>
+                  <th className="text-right px-6 py-3 font-semibold text-slate-600">Total</th>
+                  <th className="text-center px-6 py-3 font-semibold text-slate-600">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from(strukMap.entries()).map(([key, items]) => {
+                  const [toko, tanggal] = key.split("||");
+                  const strukTotal = items.reduce((s, b) => {
+                    if (typeof b.harga === "number") return s + b.harga * b.qty;
+                    return s + b.total;
+                  }, 0);
+                  return items.map((b, idx) => (
+                    <tr key={b.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      {idx === 0 && (
+                        <>
+                          <td rowSpan={items.length} className="px-6 py-3 text-slate-600 align-top">{tanggal}</td>
+                          <td rowSpan={items.length} className="px-6 py-3 text-slate-800 font-medium align-top">{toko}</td>
+                        </>
+                      )}
+                      {editId === b.id ? (
+                        <>
+                          <td className="px-6 py-2">
+                            <input
+                              value={editForm.item}
+                              onChange={(e) => setEditForm({ ...editForm, item: e.target.value })}
+                              className="w-full px-3 py-1.5 rounded border border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </td>
+                          <td className="px-6 py-2">
+                            <input
+                              value={editForm.brand}
+                              onChange={(e) => setEditForm({ ...editForm, brand: e.target.value })}
+                              placeholder="-"
+                              className="w-full px-3 py-1.5 rounded border border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </td>
+                          <td className="px-6 py-2 text-right">
+                            <input
+                              type="number"
+                              value={editForm.qty}
+                              onChange={(e) => setEditForm({ ...editForm, qty: e.target.value })}
+                              className="w-20 px-3 py-1.5 rounded border border-amber-400 text-right focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </td>
+                          <td className="px-6 py-2">
+                            <select
+                              value={editForm.satuan}
+                              onChange={(e) => setEditForm({ ...editForm, satuan: e.target.value })}
+                              className="px-3 py-1.5 rounded border border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            >
+                              <option value="kg">kg</option>
+                              <option value="g">g</option>
+                              <option value="liter">liter</option>
+                              <option value="ml">ml</option>
+                              <option value="pcs">pcs</option>
+                            </select>
+                          </td>
+                          <td className="px-6 py-2 text-right">
+                            <input
+                              type="number"
+                              value={editForm.harga}
+                              onChange={(e) => setEditForm({ ...editForm, harga: e.target.value })}
+                              className="w-28 px-3 py-1.5 rounded border border-amber-400 text-right focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </td>
+                          <td className="px-6 py-2 text-right text-slate-600">
+                            Rp {((Number(editForm.qty) || 0) * (Number(editForm.harga) || 0)).toLocaleString("id-ID")}
+                          </td>
+                          <td className="px-6 py-2 text-center">
+                            <button onClick={() => simpanEdit(b.id)} className="text-xs px-3 py-1 rounded bg-emerald-100 text-emerald-700 hover:bg-emerald-200 mr-1">Simpan</button>
+                            <button onClick={() => setEditId(null)} className="text-xs px-3 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">Batal</button>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-6 py-3 text-slate-600">{b.item}</td>
+                          <td className="px-6 py-3 text-slate-500">{b.brand || "-"}</td>
+                          <td className="px-6 py-3 text-right text-slate-600">{b.qty}</td>
+                          <td className="px-6 py-3 text-slate-600">{b.satuan}</td>
+                          <td className="px-6 py-3 text-right text-slate-600">
+                            {typeof b.harga === "number" ? "Rp " + b.harga.toLocaleString("id-ID") : "-"}
+                          </td>
+                          <td className="px-6 py-3 text-right font-medium text-slate-800">
+                            Rp {b.total.toLocaleString("id-ID")}
+                          </td>
+                          <td className="px-6 py-3 text-center">
+                            <div className="flex items-center justify-center gap-1 flex-wrap">
+                              {b.sudahMasukStok ? (
+                                <span className="text-xs px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 font-medium">✓ Sudah di Stok</span>
+                              ) : (
+                                <button
+                                  onClick={() => onMasukStok(b)}
+                                  className="text-xs px-3 py-1 rounded bg-emerald-500 text-white hover:bg-emerald-600 font-medium"
+                                >
+                                  Masukin ke Stok
+                                </button>
+                              )}
+                              {modeEdit && (
+                                <>
+                                  <button onClick={() => mulaiEdit(b)} className="text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hover:bg-blue-200">Edit</button>
+                                  {idx === 0 && (
+                                    <button
+                                      onClick={() => onHapusStruk(toko, tanggal)}
+                                      className="text-xs px-2 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200"
+                                    >
+                                      Hapus Struk
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ));
+                })}
+              </tbody>
+            </table>
+            <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-between text-sm">
+              <span className="text-slate-600">
+                {filterBulan ? `Total bulan ${filterBulan}` : "Total semua data"}
+                {filterToko ? ` - ${filterToko}` : ""}
+              </span>
+              <span className="font-bold text-slate-800">Rp {grandTotal.toLocaleString("id-ID")}</span>
+            </div>
+          </>
         )}
       </div>
     </div>

@@ -40,3 +40,4 @@ export const belanjaData: { id: number; tanggal: string; supplier: string; item:
 export const stokData: { id: number; nama: string; qty: number; satuan: string; min: number; status: string }[] = [];
 
 export const belanjaScanData: { id: number; tanggal: string; toko: string; items: string[]; total: number; status: string }[] = [];
+

@@ -1,11 +1,15 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 
-const FALLBACK_KEY = "AQ.Ab8RN6Ky6w_WGuKJx3jqZtOLoJC69pNZ7fzRpDfu-qUmECXGrg";
-
 export async function POST(req: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY || FALLBACK_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "API key belum diset. Hubungi admin." },
+        { status: 500 }
+      );
+    }
 
     const formData = await req.formData();
     const file = formData.get("image") as File;
