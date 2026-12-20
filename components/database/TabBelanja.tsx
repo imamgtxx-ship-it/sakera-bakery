@@ -169,7 +169,8 @@ export default function TabBelanja({
   }, [data, filterBulan, filterToko, search]);
 
   const strukMap = new Map<string, Belanja[]>();
-  for (const b of filtered) {
+  const sortedFiltered = [...filtered].reverse();
+  for (const b of sortedFiltered) {
     const key = `${b.toko}||${b.tanggal}`;
     if (!strukMap.has(key)) strukMap.set(key, []);
     strukMap.get(key)!.push(b);
@@ -500,3 +501,4 @@ export default function TabBelanja({
     </div>
   );
 }
+

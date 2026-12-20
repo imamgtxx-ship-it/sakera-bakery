@@ -15,7 +15,9 @@ export type Stok = { id: number; nama: string; qty: number; satuan: string; min:
 export type ScanItem = { nama: string; brand: string; qty: number; satuan: string; harga: number };
 export type Scan = { id: number; tanggal: string; toko: string; items: ScanItem[]; total: number; status: string };
 export type Produksi = { id: number; tanggal: string; bahan: string; qty: number; satuan: string };
+export type Operasional = { id: number; tanggal: string; kategori: string; keterangan: string; total: number };
 export type Produk = { id: number; name: string; category: string; price: number };
+export type Kendala = { id: number; tanggal: string; keterangan: string };
 
 export const MASTER_STOK = [
   "Tepung Terigu",
@@ -79,6 +81,8 @@ const KEYS = {
   stok: "sakera_stok",
   scan: "sakera_scan",
   produksi: "sakera_produksi",
+  operasional: "sakera_operasional",
+  kendala: "sakera_kendala",
   produk: "sakera_produk",
   produkInitialized: "sakera_produk_initialized",
 };
@@ -110,6 +114,17 @@ function getProduk(): Produk[] {
 }
 
 export const db = {
+  profile: {
+    get: () => {
+      if (typeof window === "undefined") return null;
+      const raw = localStorage.getItem("sakera_profile");
+      return raw ? JSON.parse(raw) : null;
+    },
+    save: (data: any) => {
+      if (typeof window === "undefined") return;
+      localStorage.setItem("sakera_profile", JSON.stringify(data));
+    }
+  },
   penjualan: {
     all: () => get<Penjualan>(KEYS.penjualan),
     save: (d: Penjualan[]) => set(KEYS.penjualan, d),
@@ -130,6 +145,14 @@ export const db = {
     all: () => get<Produksi>(KEYS.produksi),
     save: (d: Produksi[]) => set(KEYS.produksi, d),
   },
+  operasional: {
+    all: () => get<Operasional>(KEYS.operasional),
+    save: (d: Operasional[]) => set(KEYS.operasional, d),
+  },
+  kendala: {
+    all: () => get<Kendala>(KEYS.kendala),
+    save: (d: Kendala[]) => set(KEYS.kendala, d),
+  },
   produk: {
     all: getProduk,
     save: (d: Produk[]) => set(KEYS.produk, d),
@@ -139,7 +162,4 @@ export const db = {
     },
   },
 };
-
-
-
 

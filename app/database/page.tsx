@@ -1,13 +1,15 @@
 ﻿"use client";
 import { useEffect, useState, useMemo } from "react";
-import { db, Penjualan, Belanja, Stok, Produksi, MASTER_STOK } from "@/lib/storage";
+import { db, Penjualan, Belanja, Stok, Produksi, Operasional, Kendala, MASTER_STOK } from "@/lib/storage";
 import ExportImport from "@/components/database/ExportImport";
 import TabPenjualan from "@/components/database/TabPenjualan";
 import TabProduksi from "@/components/database/TabProduksi";
 import TabStok from "@/components/database/TabStok";
 import TabBelanja from "@/components/database/TabBelanja";
+import TabOperasional from "@/components/database/TabOperasional";
+import TabKendala from "@/components/database/TabKendala";
 
-type Tab = "penjualan" | "produksi" | "belanja" | "stok";
+type Tab = "penjualan" | "produksi" | "belanja" | "stok" | "operasional" | "kendala";
 
 function normalisasiNama(item: string, brand: string): string {
   const lower = item.toLowerCase();
@@ -19,10 +21,7 @@ function normalisasiNama(item: string, brand: string): string {
 
 function formatBulan(ym: string): string {
   const [y, m] = ym.split("-");
-  const namaBulan = [
-    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-  ];
+  const namaBulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
   const idx = Number(m) - 1;
   return `${namaBulan[idx] || m} ${y}`;
 }
@@ -35,12 +34,16 @@ export default function DatabasePage() {
   const [belanja, setBelanja] = useState<Belanja[]>([]);
   const [stok, setStok] = useState<Stok[]>([]);
   const [produksi, setProduksi] = useState<Produksi[]>([]);
+  const [operasional, setOperasional] = useState<Operasional[]>([]);
+  const [kendala, setKendala] = useState<Kendala[]>([]);
 
   function reload() {
     setPenjualan(db.penjualan.all());
     setBelanja(db.belanja.all());
     setStok(db.stok.all());
     setProduksi(db.produksi.all());
+    setOperasional(db.operasional.all());
+    setKendala(db.kendala.all());
   }
 
   useEffect(() => {
@@ -83,48 +86,30 @@ export default function DatabasePage() {
     setBelanja(nextB);
     db.belanja.save(nextB);
   }
-
   function editBelanja(id: number, patch: Partial<Belanja>) {
     const next = belanja.map((d) => (d.id === id ? { ...d, ...patch } : d));
     setBelanja(next);
     db.belanja.save(next);
   }
-
   function hapusBelanjaStruk(toko: string, tanggal: string) {
     if (!confirm("Hapus semua item dari struk ini?")) return;
     const next = belanja.filter((d) => !(d.toko === toko && d.tanggal === tanggal));
     setBelanja(next);
     db.belanja.save(next);
   }
-
   function masukStok(b: Belanja) {
     if (b.sudahMasukStok) return;
-
     const namaMaster = normalisasiNama(b.item, b.brand);
-
     const stokCopy = [...stok];
-    const idx = stokCopy.findIndex(
-      (s) => s.nama.toLowerCase() === namaMaster.toLowerCase() && s.satuan === b.satuan
-    );
-
+    const idx = stokCopy.findIndex((s) => s.nama.toLowerCase() === namaMaster.toLowerCase() && s.satuan === b.satuan);
     if (idx >= 0) {
       stokCopy[idx] = { ...stokCopy[idx], qty: stokCopy[idx].qty + b.qty };
     } else {
-      stokCopy.push({
-        id: nextId(stokCopy),
-        nama: namaMaster,
-        qty: b.qty,
-        satuan: b.satuan,
-        min: 0,
-        status: "Tersedia",
-      });
+      stokCopy.push({ id: nextId(stokCopy), nama: namaMaster, qty: b.qty, satuan: b.satuan, min: 0, status: "Tersedia" });
     }
     setStok(stokCopy);
     db.stok.save(stokCopy);
-
-    const nextB = belanja.map((d) =>
-      d.id === b.id ? { ...d, sudahMasukStok: true } : d
-    );
+    const nextB = belanja.map((d) => (d.id === b.id ? { ...d, sudahMasukStok: true } : d));
     setBelanja(nextB);
     db.belanja.save(nextB);
   }
@@ -133,18 +118,11 @@ export default function DatabasePage() {
   function pakaiBahan(bahan: string, qty: number, satuan: string) {
     const stokCopy = [...stok];
     const idx = stokCopy.findIndex((s) => s.nama === bahan);
-    if (idx < 0) {
-      alert("Bahan tidak ditemukan di stok.");
-      return;
-    }
-    if (stokCopy[idx].qty < qty) {
-      alert("Stok tidak cukup. Tersedia: " + stokCopy[idx].qty + " " + stokCopy[idx].satuan);
-      return;
-    }
+    if (idx < 0) { alert("Bahan tidak ditemukan di stok."); return; }
+    if (stokCopy[idx].qty < qty) { alert("Stok tidak cukup. Tersedia: " + stokCopy[idx].qty + " " + stokCopy[idx].satuan); return; }
     stokCopy[idx] = { ...stokCopy[idx], qty: stokCopy[idx].qty - qty };
     setStok(stokCopy);
     db.stok.save(stokCopy);
-
     const tanggal = new Date().toISOString().slice(0, 10);
     const nextP = [...produksi, { id: nextId(produksi), tanggal, bahan, qty, satuan }];
     setProduksi(nextP);
@@ -154,11 +132,9 @@ export default function DatabasePage() {
     if (!confirm("Batalkan riwayat ini? Stok akan dikembalikan.")) return;
     const item = produksi.find((p) => p.id === id);
     if (!item) return;
-
     const nextP = produksi.filter((p) => p.id !== id);
     setProduksi(nextP);
     db.produksi.save(nextP);
-
     const stokCopy = [...stok];
     const idx = stokCopy.findIndex((s) => s.nama === item.bahan && s.satuan === item.satuan);
     if (idx >= 0) {
@@ -168,23 +144,53 @@ export default function DatabasePage() {
     }
   }
 
-  // ===== DAFTAR BULAN (dari data yang ada) =====
+  // ===== OPERASIONAL =====
+  function tambahOperasional(d: Operasional) {
+    const next = [...operasional, d];
+    setOperasional(next);
+    db.operasional.save(next);
+  }
+  function hapusOperasional(id: number) {
+    if (!confirm("Hapus data biaya ini?")) return;
+    const next = operasional.filter((d) => d.id !== id);
+    setOperasional(next);
+    db.operasional.save(next);
+  }
+
+  // ===== KENDALA =====
+  function tambahKendala(d: Kendala) {
+    const next = [...kendala, d];
+    setKendala(next);
+    db.kendala.save(next);
+  }
+  function hapusKendala(id: number) {
+    if (!confirm("Hapus catatan ini?")) return;
+    const next = kendala.filter((d) => d.id !== id);
+    setKendala(next);
+    db.kendala.save(next);
+  }
+
+  // ===== DAFTAR BULAN =====
   const daftarBulan = useMemo(() => {
     const set = new Set<string>();
     for (const p of penjualan) if (p.tanggal) set.add(p.tanggal.slice(0, 7));
     for (const b of belanja) if (b.tanggal) set.add(b.tanggal.slice(0, 7));
     for (const p of produksi) if (p.tanggal) set.add(p.tanggal.slice(0, 7));
+    for (const o of operasional) if (o.tanggal) set.add(o.tanggal.slice(0, 7));
+    for (const k of kendala) if (k.tanggal) set.add(k.tanggal.slice(0, 7));
     return Array.from(set).sort().reverse();
-  }, [penjualan, belanja, produksi]);
+  }, [penjualan, belanja, produksi, operasional, kendala]);
 
   const tabs: { key: Tab; label: string; icon: string; count: number }[] = [
     { key: "penjualan", label: "Penjualan", icon: "🛒", count: penjualan.length },
     { key: "produksi", label: "Produksi", icon: "🥣", count: produksi.length },
     { key: "belanja", label: "Belanja", icon: "🧾", count: belanja.length },
     { key: "stok", label: "Stok", icon: "📦", count: stok.length },
+    { key: "operasional", label: "Biaya Ops", icon: "💸", count: operasional.length },
+    { key: "kendala", label: "Catatan", icon: "📝", count: kendala.length },
   ];
 
-  const tabPunyaTanggal = tab === "penjualan" || tab === "produksi" || tab === "belanja";
+  const tabPunyaTanggal = tab === "penjualan" || tab === "produksi" || tab === "belanja" || tab === "operasional" || tab === "kendala";
 
   return (
     <div className="p-8">
@@ -199,9 +205,7 @@ export default function DatabasePage() {
             onClick={() => setModeEdit(!modeEdit)}
             className={
               "text-sm px-4 py-2 rounded-lg font-medium transition " +
-              (modeEdit
-                ? "bg-slate-800 text-white hover:bg-slate-900"
-                : "bg-amber-500 text-white hover:bg-amber-600")
+              (modeEdit ? "bg-slate-800 text-white hover:bg-slate-900" : "bg-amber-500 text-white hover:bg-amber-600")
             }
           >
             {modeEdit ? "✓ Selesai Edit" : "⚙ Mode Edit"}
@@ -252,43 +256,22 @@ export default function DatabasePage() {
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {tab === "penjualan" && (
-          <TabPenjualan
-            data={penjualan}
-            onHapus={hapusPenjualan}
-            modeEdit={modeEdit}
-            filterBulan={filterBulan}
-          />
+          <TabPenjualan data={penjualan} onHapus={hapusPenjualan} modeEdit={modeEdit} filterBulan={filterBulan} />
         )}
         {tab === "produksi" && (
-          <TabProduksi
-            stok={stok}
-            produksi={produksi}
-            onPakai={pakaiBahan}
-            onHapus={hapusProduksi}
-            modeEdit={modeEdit}
-            filterBulan={filterBulan}
-          />
+          <TabProduksi stok={stok} produksi={produksi} onPakai={pakaiBahan} onHapus={hapusProduksi} modeEdit={modeEdit} filterBulan={filterBulan} />
         )}
         {tab === "belanja" && (
-          <TabBelanja
-            data={belanja}
-            stok={stok}
-            onTambah={tambahBelanja}
-            onEdit={editBelanja}
-            onHapusStruk={hapusBelanjaStruk}
-            onMasukStok={masukStok}
-            modeEdit={modeEdit}
-            filterBulan={filterBulan}
-          />
+          <TabBelanja data={belanja} stok={stok} onTambah={tambahBelanja} onEdit={editBelanja} onHapusStruk={hapusBelanjaStruk} onMasukStok={masukStok} modeEdit={modeEdit} filterBulan={filterBulan} />
         )}
         {tab === "stok" && (
-          <TabStok
-            data={stok}
-            onTambah={tambahStok}
-            onEdit={editStok}
-            onHapus={hapusStok}
-            modeEdit={modeEdit}
-          />
+          <TabStok data={stok} onTambah={tambahStok} onEdit={editStok} onHapus={hapusStok} modeEdit={modeEdit} />
+        )}
+        {tab === "operasional" && (
+          <TabOperasional data={operasional} onTambah={tambahOperasional} onHapus={hapusOperasional} modeEdit={modeEdit} filterBulan={filterBulan} />
+        )}
+        {tab === "kendala" && (
+          <TabKendala data={kendala} onTambah={tambahKendala} onHapus={hapusKendala} modeEdit={modeEdit} filterBulan={filterBulan} />
         )}
       </div>
     </div>

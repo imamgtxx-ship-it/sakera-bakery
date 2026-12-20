@@ -34,6 +34,7 @@ export default function TabPenjualan({
     );
   }
 
+  const sortedData = [...filtered].reverse();
   const totalQty = filtered.reduce((s, d) => s + d.qty, 0);
   const totalRp = filtered.reduce((s, d) => s + d.total, 0);
 
@@ -51,7 +52,7 @@ export default function TabPenjualan({
           </tr>
         </thead>
         <tbody>
-          {filtered.map((d) => (
+          {sortedData.map((d) => (
             <tr key={d.id} className="border-b border-slate-100 hover:bg-slate-50">
               <td className="px-6 py-3 text-slate-600">{d.tanggal}</td>
               <td className="px-6 py-3 text-slate-800 font-medium">{d.produk}</td>
